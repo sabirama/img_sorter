@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Image Matcher</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>📸 Image Matcher Utility</h1>
+
+    <!-- Step 1: Upload CSV/Excel -->
+    <form id="uploadForm" enctype="multipart/form-data">
+      <label>1️⃣ Upload CSV or Excel File</label>
+      <input type="file" name="dataFile" accept=".csv, .xlsx, .xls" required />
+      <button type="submit">Upload File</button>
+    </form>
+
+    <!-- Step 2: Select Columns and Images -->
+    <form id="processForm" style="display:none;">
+      <label>2️⃣ Select Folder Containing Images</label>
+      <input type="file" id="imageDir" name="images" webkitdirectory directory required />
+
+      <label>3️⃣ Select Column to Match Image Filenames (last 4 characters before extension)</label>
+      <select name="matchCol" required></select>
+
+      <label>4️⃣ Select Column for New Image Names</label>
+      <select name="renameCol" required></select>
+
+      <label>5️⃣ Select Column to Group Images into Folders</label>
+      <select name="groupCol" required></select>
+
+      <button type="submit">Process Images</button>
+    </form>
+
+    <div id="result"></div>
+  </div>
+
+  <script>
+    const uploadForm = document.getElementById('uploadForm');
+    const processForm = document.getElementById('processForm');
+    const resultDiv = document.getElementById('result');
+    const matchSelect = processForm.querySelector('[name="matchCol"]');
+    const renameSelect = processForm.querySelector('[name="renameCol"]');
+    const groupSelect = processForm.querySelector('[name="groupCol"]');
+    const imageDirInput = document.getElementById('imageDir');
+    let uploadedFilePath = '';
+    let imageFiles = [];
+
+    // Step 1: Upload data file
+    uploadForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      resultDiv.innerHTML = "⏳ Uploading and reading file...";
+      const formData = new FormData(uploadForm);
+
+      try {
+        const res = await fetch('/upload', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (data.columns) {
+          uploadedFilePath = data.filePath;
+          resultDiv.innerHTML = "✅ File uploaded! Choose options below.";
+          processForm.style.display = 'block';
+
+          matchSelect.innerHTML = '';
+          renameSelect.innerHTML = '';
+          groupSelect.innerHTML = '';
+
+          data.columns.forEach(col => {
+            matchSelect.add(new Option(col, col));
+            renameSelect.add(new Option(col, col));
+            groupSelect.add(new Option(col, col));
+          });
+        } else {
+          resultDiv.innerHTML = "❌ Failed to read file.";
+        }
+      } catch (err) {
+        resultDiv.innerHTML = "❌ Error: " + err.message;
+      }
+    });
+
+    // Step 2: Handle image folder input
+    imageDirInput.addEventListener('change', (e) => {
+      imageFiles = Array.from(e.target.files);
+      if (imageFiles.length > 0) {
+        resultDiv.innerHTML = `📁 Selected ${imageFiles.length} images from folder.`;
+      }
+    });
+
+    // Step 3: Process images
+    processForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (imageFiles.length === 0) {
+        alert("Please select an image folder first!");
+        return;
+      }
+
+      resultDiv.innerHTML = "⏳ Uploading and processing images...";
+      const formData = new FormData(processForm);
+      formData.append('filePath', uploadedFilePath);
+      imageFiles.forEach(file => formData.append('images', file));
+
+      try {
+        const res = await fetch('/process', { method: 'POST', body: formData });
+        if (!res.ok) throw new Error(`Server error ${res.status}`);
+        
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = "matched_images.zip";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        resultDiv.innerHTML = "✅ ZIP ready! Check your downloads.";
+      } catch (err) {
+        resultDiv.innerHTML = "❌ Error: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
